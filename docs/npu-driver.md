@@ -1,42 +1,38 @@
 # Stuck NPU driver
 
-After heavy NPU workloads, the `intel_vpu` kernel driver can enter a stuck state where any process creating two OpenVINO `Core` instances on the NPU segfaults inside `libze_loader`. When this happens, `vinoPop` crashes on AI actions and `vinoAuthFace` crashes on every scan. Reloading the kernel driver clears the state without rebooting.
+After heavy NPU workloads, the `intel_vpu` kernel driver can enter a stuck state where creating a second OpenVINO `Core` on the NPU segfaults in `libze_loader`, crashing `vinoPop` and `vinoAuthFace`. Reloading the driver clears it without rebooting.
 
 ## Checking the driver
 
-When an NPU is present, the tray menu includes **Check NPU driver**. It runs a ~0.3 s probe strictly on demand (never on a timer) and displays the result as a desktop notification as well as in the tray menu and tooltip. If the driver is stuck, the tray icon turns amber and stays visible.
+When an NPU is present, the tray menu includes **Check NPU driver**. It runs an on-demand probe (never on a timer) and reports the result via desktop notification, menu, and tooltip. If stuck, the tray icon turns amber and stays visible.
 
-The probe uses the same check as `vinoPop`: it compiles and runs a small test model on the NPU, creates a second OpenVINO `Core`, and runs the model again. A segfault indicates that the driver is stuck.
-
-The probe requires a Python interpreter that can import `openvino`, chosen in the following order:
+The probe compiles and runs a tiny test model on the NPU, creates a second OpenVINO `Core`, and runs it again; a segfault means the driver is stuck. It selects a Python interpreter with `openvino` in this order:
 
 1. `--probe-python PATH`
-2. The virtual environment interpreter of a running `vino*` app observed by `vinoWatch`
+2. A running `vino*` app's virtual environment interpreter
 3. `python3` from `PATH`
 
-You can run the same probe from a terminal with `vinowatch --check-npu`:
+From a terminal, run `vinowatch --check-npu`:
 
 | Exit code | Meaning |
 |---|---|
 | `0` | Driver OK |
 | `1` | Driver stuck |
-| `3` | Could not determine (e.g., no usable OpenVINO Python environment found) |
+| `3` | Unknown (e.g. no usable OpenVINO Python found) |
 
 ## Resetting the driver
 
-**Reset NPU driver** reloads the driver (`modprobe -r intel_vpu && modprobe intel_vpu`) through a root systemd oneshot service, then re-runs the probe to confirm recovery.
+**Reset NPU driver** reloads `intel_vpu` (`modprobe -r intel_vpu && modprobe intel_vpu`) via a root systemd oneshot service, then re-runs the probe.
 
-Setting up the reset service requires a one-time root command that `install.sh` does not execute automatically:
+Enable resets with a one-time root setup:
 
 ```sh
 sudo ~/.local/share/vinowatch/install-npu-reset.sh
 sudo ~/.local/share/vinowatch/install-npu-reset.sh --uninstall
 ```
 
-`install.sh` places `install-npu-reset.sh`, the service unit, and the polkit rule in `~/.local/share/vinowatch` from the same verified release (or Git checkout). Running `sudo ./install-npu-reset.sh` directly from a checkout or unpacked release does the same thing.
+This installs `vino-npu-reset.service` and a polkit rule letting the active local user start only that unit without a password.
 
-The script installs `vino-npu-reset.service` and a polkit rule allowing the active local user to start only that specific unit without entering a password.
+Because `modprobe -r` cannot unload `intel_vpu` while any process holds `/dev/accel` open, the menu item lists active NPU apps and stays disabled until you close them. If another user's process holds `/dev/accel`, `vinoWatch` cannot inspect it and the reset fails.
 
-Because `modprobe -r` cannot unload `intel_vpu` while any process has `/dev/accel` open, the menu item lists all visible apps currently using the NPU and stays disabled until you close them. `vinoWatch` never stops processes automatically. If another user's process holds `/dev/accel` open, `vinoWatch` cannot inspect it and the reset reports the failure.
-
-*Note: Neither the probe nor the reset has been run against a live stuck NPU driver yet; the polkit rule and module reload workflow were verified on a machine without an NPU.*
+Note: neither the probe nor the reset has been run against a live stuck NPU driver; the polkit rule and module reload were verified without NPU hardware.
