@@ -37,7 +37,7 @@ CI additionally builds and tests the release tarballs on every pull request and 
 - Any change to process discovery or app naming requires a unit test with a simulated `/proc` entry (see `src/detect.rs` and `fake_openvino_process` in `src/sample.rs`).
 - If a change can only be verified on real NPU hardware, note that clearly in the pull request rather than adding a mock test.
 - Keep comments minimal: prefer extracting functions, using clear names, or pinning invariants with paired tests, and cite the governing test in comments. See [docs/comment-style.md](docs/comment-style.md); `tests/doc_links.rs` validates citations. Record performance or size measurements in `docs/` with their date.
-- Before replacing hand-written code with an external crate, review [docs/hand-written.md](docs/hand-written.md) for the measured size and dependency trade-offs.
+- Before replacing hand-written code with an external crate, review [docs/hand-written.md](docs/hand-written.md) for the trade-offs.
 - Use Conventional Commits (`feat:`, `fix:`, `docs:`, etc.); `CHANGELOG.md` is generated with `git cliff`.
 - Pin every GitHub Actions `uses:` reference to a full commit SHA with a version comment.
 - Include a written rationale next to every advisory ignore in `deny.toml`.
