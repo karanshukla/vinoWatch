@@ -1,8 +1,21 @@
-# vinoWatch
+<p align="center"><img src="data/vinowatch.svg" width="96" height="96" alt="vinoWatch logo"></p>
 
-Linux system tray and CLI monitor for OpenVINO apps: CPU, RAM, and Intel `ivpu` NPU load.
+<h1 align="center">vinoWatch</h1>
 
-## Recognized applications
+<p align="center">See what's using your Intel NPU, from the system tray.</p>
+
+<p align="center"><img src="docs/assets/demo.svg" width="800" alt="Clicking the vinoWatch tray icon opens a menu with the NPU load, the memory OpenVINO is using, and a line each for vinoWhisper and vinoSpeak with their CPU, RAM and NPU use, changing every few seconds."></p>
+
+vinoWatch shows how busy your NPU is, which OpenVINO apps are running, and how much CPU and memory each one takes. It never pops up on its own and never stops a process.
+
+## What it does
+
+- Shows NPU load, memory use and every OpenVINO process in one tray menu.
+- Turns green while something is running, and amber when memory drops below 15% or the NPU driver gets stuck. It hides after the NPU has been idle for 5 minutes.
+- Checks for a [stuck NPU driver](docs/npu-driver.md) and reloads it without a reboot.
+- Prints the same numbers in a terminal, or as JSON.
+
+It knows these apps by name. Anything else that loads `libopenvino` shows up under its process name.
 
 | App | Detected as |
 |---|---|
@@ -12,43 +25,30 @@ Linux system tray and CLI monitor for OpenVINO apps: CPU, RAM, and Intel `ivpu` 
 | [vinoAuthFace](https://github.com/karanshukla/vinoAuthFace) | `vinoauthface`, `vinoauthface-auth` |
 | [vinoSearch](https://github.com/karanshukla/vinoSearch) | `vinosearch` |
 
-Any other process that maps `libopenvino*` is also monitored by process name.
-
-## System tray
-
-The tray tooltip and menu display NPU load, OpenVINO process count, RAM usage against available memory, and per-process CPU, RAM, and NPU status.
-
-- Icon is green when an OpenVINO process is running or the NPU is busy.
-- Icon turns amber when available RAM drops below 15% (`--warn-below`) or the NPU driver is stuck.
-- Icon hides after 5 minutes of NPU idle.
-
-When an NPU is present, the menu includes **Check NPU driver** and **Reset NPU driver** (see [Stuck NPU driver](docs/npu-driver.md)). `vinoWatch` never shows unsolicited popups or stops processes. See [What the tray shows](docs/how-it-works.md#what-the-tray-shows) for meter details.
-
 ## Install
 
 ```sh
 curl -fsSL https://github.com/karanshukla/vinoWatch/releases/latest/download/install.sh | sh
 ```
 
-The installer verifies `SHA256SUMS` and installs `vinowatch` to `~/.local/bin`, icons to `~/.local/share/icons/hicolor`, reset scripts to `~/.local/share/vinowatch`, and an enabled systemd user service.
+No root needed. It installs to `~/.local/bin` and starts with your session.
 
-Requires `curl` or `wget`, `tar`, `sha256sum`, a systemd user session, and a StatusNotifierItem tray host (see [Desktops](docs/desktops.md)).
+| To | Do |
+|---|---|
+| Upgrade | **Check for updates** in the tray menu, or `VINOWATCH_VERSION=vN vinowatch-upgrade` |
+| Build from source | `./install.sh` in a clone |
+| Uninstall | The same `curl` command, ending in `sh -s -- --uninstall` |
 
-Running `./install.sh` from a Git checkout builds from source. Run `./install.sh --uninstall` to remove `vinoWatch` (run `install-npu-reset.sh --uninstall` first if you enabled driver resets).
+Reloading a stuck driver needs root, so it has its own one-time setup: `sudo ~/.local/share/vinowatch/install-npu-reset.sh`. If you ran it, run it again with `--uninstall` before you uninstall vinoWatch.
 
-To upgrade, click **Check for updates** in the tray menu or run `VINOWATCH_VERSION=vN vinowatch-upgrade`.
+## Requirements
 
-## Console mode
+- A systemd user session, and `curl` or `wget`, `tar` and `sha256sum` for the installer.
+- A desktop with a system tray. [Some need an extra step](docs/desktops.md).
 
-```sh
-vinowatch --console [SECONDS]    # print every SECONDS (default 2)
-vinowatch --once                 # run one poll, then exit
-vinowatch --json                 # emit one JSON object per poll
-vinowatch --warn-below 25        # warn when available memory falls below 25%
-vinowatch --check-npu            # probe the NPU driver (exit 0 OK, 1 stuck, 3 unknown)
-```
+## Usage
 
-Example output:
+Click the tray icon, or run it in a terminal:
 
 ```text
 $ vinowatch --once 1
@@ -59,41 +59,26 @@ OpenVINO apps hold 1.4 GiB of 7.6 GiB RAM, 4.9 GiB available
   vinoSpeak (python) pid 4311: CPU 0.0%, RAM 640 MiB
 ```
 
-To build without the tray and D-Bus dependencies:
-
 ```sh
-cargo build --release --no-default-features
+vinowatch --console [SECONDS]    # keep printing (default every 2 seconds)
+vinowatch --json                 # one JSON object per poll
+vinowatch --warn-below 25        # warn when available memory drops below 25%
+vinowatch --check-npu            # is the driver stuck? (exit 0 no, 1 yes, 3 unknown)
 ```
 
-## Stuck NPU driver
+To build it without the tray, use `cargo build --release --no-default-features`.
 
-Heavy NPU workloads can leave the `intel_vpu` driver in a stuck state where `vinoPop` and `vinoAuthFace` crash. Use **Check NPU driver** in the tray menu to probe for it and **Reset NPU driver** to reload the driver without rebooting.
+## Limits
 
-Driver resets require a one-time root setup:
+- **It only sees your own processes.** Linux hides the details of other users'.
+- **It can miss short-lived processes** that start and finish between two polls. A lower interval helps.
+- **NPU load is for the whole device.** The driver doesn't report it per app. GPU use and power aren't shown.
+- **The driver reset hasn't been tested on a stuck driver.** I tested it against a simulated one.
 
-```sh
-sudo ~/.local/share/vinowatch/install-npu-reset.sh
-```
+## Docs
 
-See [Stuck NPU driver](docs/npu-driver.md) for details.
-
-## Limitations
-
-- Processes owned by other users are omitted because their `/proc/<pid>/maps` files are unreadable.
-- Short-lived processes that exit within one poll interval may be missed; lower the interval to catch them.
-- GPU and power metrics are not collected. The NPU counter reports device-wide `ivpu` load rather than per-process usage.
-- NPU monitoring and driver reset paths were tested against simulated sysfs and without a live stuck NPU driver.
-
-## Documentation
-
-- [How it works](docs/how-it-works.md) — process detection, metrics, and tray icon states
-- [Desktops](docs/desktops.md) — tray host support, sway/Hyprland startup, X11 panels, and notifications
-- [Distros](docs/distros.md) — requirements, immutable distros, SteamOS, and NixOS
-- [Stuck NPU driver](docs/npu-driver.md) — driver probe, reset service, and polkit setup
-- [Hand-written code](docs/hand-written.md) — crate vs. hand-written trade-offs
-- [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, tests, adding an app, and releases
-- [SECURITY.md](SECURITY.md) — security model and vulnerability reporting
+[How it works](docs/how-it-works.md) · [Desktops](docs/desktops.md) · [Distros](docs/distros.md) · [Stuck NPU driver](docs/npu-driver.md) · [Hand-written code](docs/hand-written.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## License
 
-MIT.
+MIT. Part of [vinoPilot](https://vinopilot.ca): Copilot+ PC features for Linux, running locally on an Intel NPU.
