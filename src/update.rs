@@ -16,6 +16,7 @@ pub const UNIT: &str = "vinowatch-update";
 #[derive(Clone, Debug, PartialEq)]
 pub enum Found {
     UpToDate,
+    Development(String),
     Newer(String),
 }
 
@@ -52,8 +53,8 @@ fn directly(curl: &[&str]) -> Option<Output> {
     run(Command::new(curl[0]).args(&curl[1..]))
 }
 
-/// `curl` for one small JSON answer: it gives up after 10 s or 1 MiB.
-fn fetch_command(url: &str) -> [&str; 9] {
+/// `curl` for one small JSON answer: HTTPS only, TLS 1.2+, gives up after 10 s or 1 MiB.
+fn fetch_command(url: &str) -> [&str; 15] {
     [
         "curl",
         "-fsSL",
@@ -63,6 +64,12 @@ fn fetch_command(url: &str) -> [&str; 9] {
         "1048576",
         "-H",
         "Accept: application/vnd.github+json",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--tlsv1.2",
+        "--",
         url,
     ]
 }
@@ -70,7 +77,9 @@ fn fetch_command(url: &str) -> [&str; 9] {
 /// What GitHub's `releases/latest` answer means for a tray at `current`.
 fn found_in(current: &str, release_json: &str) -> Result<Found, String> {
     let latest = latest_tag(release_json).ok_or("no release found on GitHub")?;
-    Ok(if is_newer(current, &latest) {
+    Ok(if current == "dev" {
+        Found::Development(latest)
+    } else if is_newer(current, &latest) {
         Found::Newer(latest)
     } else {
         Found::UpToDate
@@ -115,7 +124,7 @@ mod tests {
     fn a_dev_build_is_never_offered_an_update() {
         assert_eq!(
             found_in("dev", r#"{"tag_name":"v9.9.9"}"#),
-            Ok(Found::UpToDate)
+            Ok(Found::Development("v9.9.9".into()))
         );
     }
 
@@ -150,10 +159,14 @@ mod tests {
 
     #[test]
     fn the_check_asks_only_the_url_it_is_given_and_bounds_the_answer() {
-        let curl = fetch_command("https://api.github.com/repos/o/r/releases/latest");
+        let url = "https://api.github.com/repos/o/r/releases/latest";
+        let curl = fetch_command(url);
         assert_eq!(curl[0], "curl");
-        assert_eq!(curl[8], "https://api.github.com/repos/o/r/releases/latest");
+        assert_eq!(curl.windows(2).last(), Some(["--", url].as_slice()));
         assert!(curl.windows(2).any(|w| w == ["--max-time", "10"]));
         assert!(curl.windows(2).any(|w| w == ["--max-filesize", "1048576"]));
+        assert!(curl.windows(2).any(|w| w == ["--proto", "=https"]));
+        assert!(curl.windows(2).any(|w| w == ["--proto-redir", "=https"]));
+        assert!(curl.contains(&"--tlsv1.2"));
     }
 }

@@ -43,6 +43,7 @@ async fn run_update_job(job: UpdateJob, handle: &ksni::Handle<WatchTray>) -> Upd
                 .unwrap_or_else(|e| Err(e.to_string()));
             match found {
                 Ok(Found::UpToDate) => Update::UpToDate,
+                Ok(Found::Development(tag)) => Update::Development(tag),
                 Ok(Found::Newer(tag)) => Update::Available(tag),
                 Err(why) => Update::Failed(why),
             }

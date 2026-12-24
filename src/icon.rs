@@ -156,9 +156,16 @@ const FRAME_INNER: Shape = Shape::new(2.0, 3.0, 12.0, 10.0, 1.0);
 const ARC_START: f32 = 135.0;
 const ARC_SWEEP: f32 = 270.0;
 
-/// How far round the level is drawn. The tray icon is a still image, so the
-/// state is its colour; this only gives the arc a filled part.
-const LEVEL: f32 = 0.65;
+/// How far round the level is drawn for each state, so Idle, Active and
+/// Warning differ in geometry as well as colour (pinned by
+/// `tests::the_states_differ_in_geometry_not_only_colour`).
+fn level(state: State) -> f32 {
+    match state {
+        State::Idle => 0.25,
+        State::Active => 0.65,
+        State::Warning => 0.75,
+    }
+}
 
 /// Degrees left clear between the symbolic icon's level and its track, so the
 /// two round caps don't overlap (they are drawn at half opacity).
@@ -226,7 +233,7 @@ pub fn app_svg() -> String {
     ));
     line(format!(
         r#"<path d="{}" {cap} stroke-width="{width}" {}/>"#,
-        d.svg_arc(ARC_START, ARC_SWEEP * LEVEL),
+        d.svg_arc(ARC_START, ARC_SWEEP * level(State::Active)),
         svg_paint("stroke", paint(State::Active, Part::Level))
     ));
     line(format!(
@@ -260,8 +267,9 @@ impl State {
 /// on its panel.
 pub fn symbolic_svg(state: State) -> String {
     let d = SYMBOLIC;
-    let level_sweep = ARC_SWEEP * LEVEL - SYMBOLIC_GAP / 2.0;
-    let track_from = ARC_START + ARC_SWEEP * LEVEL + SYMBOLIC_GAP / 2.0;
+    let fill = level(state);
+    let level_sweep = ARC_SWEEP * fill - SYMBOLIC_GAP / 2.0;
+    let track_from = ARC_START + ARC_SWEEP * fill + SYMBOLIC_GAP / 2.0;
     let track_sweep = ARC_START + ARC_SWEEP - track_from;
     let accent = hex(if state == State::Warning {
         PANEL_AMBER
@@ -353,7 +361,10 @@ fn draw_dial(canvas: &mut Canvas, state: State, unit: f32) {
         x1: c + radius + width,
         y1: c + radius + width,
     };
-    for (sweep, part) in [(ARC_SWEEP, Part::Track), (ARC_SWEEP * LEVEL, Part::Level)] {
+    for (sweep, part) in [
+        (ARC_SWEEP, Part::Track),
+        (ARC_SWEEP * level(state), Part::Level),
+    ] {
         canvas.cover(bounds, paint(state, part), |x, y| {
             arc_coverage(x, y, c, radius, width, ARC_START, sweep)
         });
@@ -664,23 +675,39 @@ mod tests {
     }
 
     #[test]
+    fn the_states_differ_in_geometry_not_only_colour() {
+        let paths = |state: State| -> Vec<String> {
+            symbolic_svg(state)
+                .split("d=\"")
+                .skip(1)
+                .map(|s| s.split('"').next().unwrap().to_owned())
+                .collect()
+        };
+        let [idle, active, warning] = State::ALL.map(paths);
+        assert!(idle != active && active != warning && idle != warning);
+        assert!(level(State::Idle) < level(State::Active));
+        assert!(level(State::Active) < level(State::Warning));
+    }
+
+    #[test]
     fn the_pixmap_dial_stands_out_on_any_panel() {
         for state in State::ALL {
+            let fill = level(state);
             for icon in tray_icons(state) {
                 let what = format!("{state:?} {}px", icon.width);
-                let level = arc_pixel(&icon, ARC_START + ARC_SWEEP * LEVEL / 2.0);
-                let empty = arc_pixel(&icon, ARC_START + ARC_SWEEP * (1.0 + LEVEL) / 2.0);
+                let level_px = arc_pixel(&icon, ARC_START + ARC_SWEEP * fill / 2.0);
+                let empty = arc_pixel(&icon, ARC_START + ARC_SWEEP * (1.0 + fill) / 2.0);
                 let on_tile = contrast(empty, TILE);
                 assert!(
                     on_tile >= 3.0,
                     "{what}: track is {on_tile:.2}:1 on the tile"
                 );
-                let on_track = contrast(level, empty);
+                let on_track = contrast(level_px, empty);
                 assert!(
                     on_track >= 3.0,
                     "{what}: level is {on_track:.2}:1 on its track"
                 );
-                assert_eq!((level.3, empty.3), (255, 255), "{what}: see-through");
+                assert_eq!((level_px.3, empty.3), (255, 255), "{what}: see-through");
             }
         }
         for (panel, _) in PANELS.iter().filter(|(p, _)| luminance(*p) > 0.5) {

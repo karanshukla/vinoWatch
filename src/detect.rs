@@ -19,6 +19,7 @@ pub enum Project {
     VinoPop,
     VinoAuthFace,
     VinoSearch,
+    VinoOpenEffects,
 }
 
 impl fmt::Display for Project {
@@ -29,6 +30,7 @@ impl fmt::Display for Project {
             Self::VinoPop => "vinoPop",
             Self::VinoAuthFace => "vinoAuthFace",
             Self::VinoSearch => "vinoSearch",
+            Self::VinoOpenEffects => "vinoOpenEffects",
         })
     }
 }
@@ -42,7 +44,7 @@ pub fn classify(cmdline: &[String], cwd: Option<&str>) -> Option<Project> {
         haystack.push(' ');
         haystack.push_str(&cwd.to_lowercase());
     }
-    const MARKERS: [(&str, Project); 7] = [
+    const MARKERS: [(&str, Project); 8] = [
         ("vinowhisper", Project::VinoWhisper),
         ("vinospeak", Project::VinoSpeak),
         ("vino_speak", Project::VinoSpeak),
@@ -50,6 +52,7 @@ pub fn classify(cmdline: &[String], cwd: Option<&str>) -> Option<Project> {
         ("face-auth", Project::VinoAuthFace),
         ("vinosearch", Project::VinoSearch),
         ("vinopop", Project::VinoPop),
+        ("vinoopeneffects", Project::VinoOpenEffects),
     ];
     MARKERS
         .iter()
@@ -66,15 +69,30 @@ pub fn program_project(cmdline: &[String]) -> Option<Project> {
     let program = file_name(cmdline.first()?);
     let mut names = vec![program.clone()];
     if program.starts_with("python") {
-        match cmdline.get(1).map(String::as_str) {
-            Some("-m") => names.extend(cmdline.get(2).cloned()),
-            Some(arg) if !arg.starts_with('-') => names.push(file_name(&arg.to_owned())),
-            _ => {}
+        let mut args = cmdline.iter().skip(1).map(String::as_str);
+        while let Some(arg) = args.next() {
+            if is_python_flag(arg) {
+                continue;
+            }
+            match arg {
+                "-m" => names.extend(args.next().map(str::to_owned)),
+                arg if !arg.starts_with('-') => names.push(file_name(&arg.to_owned())),
+                _ => {}
+            }
+            break;
         }
     }
     names
         .iter()
         .find_map(|name| classify(std::slice::from_ref(name), None))
+}
+
+fn is_python_flag(arg: &str) -> bool {
+    arg.len() > 1
+        && arg.starts_with('-')
+        && arg[1..]
+            .bytes()
+            .all(|b| matches!(b, b'u' | b'O' | b'B' | b'E' | b's' | b'I'))
 }
 
 /// Whether a `/proc/<pid>/maps` listing maps an OpenVINO library.
@@ -279,6 +297,14 @@ mod tests {
                 &["/home/u/.cargo/bin/vinosearch", "krunner"][..],
                 Project::VinoSearch,
             ),
+            (
+                &["/usr/local/bin/vinoopeneffects-daemon"][..],
+                Project::VinoOpenEffects,
+            ),
+            (
+                &["/usr/local/bin/vinoopeneffects"][..],
+                Project::VinoOpenEffects,
+            ),
         ];
         for (argv, want) in cases {
             assert_eq!(classify(&args(argv), None), Some(want), "{argv:?}");
@@ -337,6 +363,22 @@ mod tests {
             ),
             (
                 &["python3", "/home/k/Development/vinoPop/vinopop"],
+                Some(Project::VinoPop),
+            ),
+            (
+                &["python3", "-u", "-m", "vinowhisper.server"],
+                Some(Project::VinoWhisper),
+            ),
+            (
+                &[
+                    "python3",
+                    "-O",
+                    "-B",
+                    "-E",
+                    "-s",
+                    "-I",
+                    "/home/k/Development/vinoPop/vinopop",
+                ],
                 Some(Project::VinoPop),
             ),
         ] {
