@@ -19,6 +19,7 @@ mod tray;
 mod update;
 mod version;
 
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 use std::thread::sleep;
@@ -121,34 +122,44 @@ fn check_npu(explicit: Option<&Path>) -> ExitCode {
 }
 
 fn console(json: bool, once: bool, interval: Duration, warn_below: u8) {
+    if let Err(e) = console_loop(json, once, interval, warn_below)
+        && e.kind() != io::ErrorKind::BrokenPipe
+    {
+        eprintln!("vinowatch: write failed: {e}");
+    }
+}
+
+fn console_loop(json: bool, once: bool, interval: Duration, warn_below: u8) -> io::Result<()> {
     if !json {
-        println!(
+        writeln!(
+            io::stdout().lock(),
             "vinoWatch: monitoring OpenVINO processes every {}s",
             interval.as_secs()
-        );
+        )?;
     }
     let mut sampler = Sampler::started(warn_below);
     loop {
         sleep(interval);
         let snap = sampler.poll();
         if json {
-            println!("{}", snap.to_json());
+            writeln!(io::stdout().lock(), "{}", snap.to_json())?;
         } else {
-            print_poll(&snap);
+            print_poll(&mut io::stdout().lock(), &snap)?;
         }
         if once {
-            return;
+            return Ok(());
         }
     }
 }
 
-fn print_poll(snap: &sample::Snapshot) {
-    println!("{}", snap.npu_label());
-    println!("{}", snap.ram_label());
+fn print_poll(out: &mut impl Write, snap: &sample::Snapshot) -> io::Result<()> {
+    writeln!(out, "{}", snap.npu_label())?;
+    writeln!(out, "{}", snap.ram_label())?;
     if snap.procs.is_empty() {
-        println!("  no OpenVINO processes found");
+        writeln!(out, "  no OpenVINO processes found")?;
     }
     for listed in &snap.procs {
-        println!("  {}", listed.label());
+        writeln!(out, "  {}", listed.label())?;
     }
+    Ok(())
 }

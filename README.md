@@ -24,6 +24,7 @@ It knows these apps by name. Anything else that loads `libopenvino` shows up und
 | [vinoPop](https://github.com/karanshukla/vinoPop) | `vinopop` launcher, or `main.py` in a vinoPop checkout |
 | [vinoAuthFace](https://github.com/karanshukla/vinoAuthFace) | `vinoauthface`, `vinoauthface-auth` |
 | [vinoSearch](https://github.com/karanshukla/vinoSearch) | `vinosearch` |
+| [vinoOpenEffects](https://github.com/karanshukla/vinoOpenEffects) | `vinoopeneffects`, `vinoopeneffects-daemon` |
 
 ## Install
 

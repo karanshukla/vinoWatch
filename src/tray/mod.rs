@@ -220,7 +220,7 @@ impl ksni::Tray for WatchTray {
     fn status(&self) -> ksni::Status {
         if self.driver.stuck() {
             ksni::Status::NeedsAttention
-        } else if self.npu_quiet && !self.driver.busy() {
+        } else if self.npu_quiet && !self.driver.busy() && !self.update.busy() {
             ksni::Status::Passive
         } else if self.snap.low_memory && self.in_use() {
             ksni::Status::NeedsAttention
@@ -597,5 +597,19 @@ mod tests {
             tips["low memory"]
         );
         assert!(tips["stuck"].contains("stuck"), "{}", tips["stuck"]);
+    }
+
+    #[test]
+    fn tray_stays_active_while_an_update_is_running() {
+        use ksni::Tray;
+        let mut tray = WatchTray::new(None, None);
+        tray.npu_quiet = true;
+        assert_eq!(tray.status(), ksni::Status::Passive);
+        tray.update = Update::Checking;
+        assert_eq!(tray.status(), ksni::Status::Active);
+        tray.update = Update::Installing("v0.7.0".into());
+        assert_eq!(tray.status(), ksni::Status::Active);
+        tray.update = Update::UpToDate;
+        assert_eq!(tray.status(), ksni::Status::Passive);
     }
 }

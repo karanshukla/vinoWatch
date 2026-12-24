@@ -11,7 +11,7 @@ pub fn usage() -> String {
 }
 
 const USAGE_BODY: &str = "Shows what the OpenVINO apps on this machine (vinoWhisper, vinoSpeak, vinoPop,\n\
-     vinoAuthFace, vinoSearch, or anything else that loads libopenvino) cost in CPU, RAM and NPU.\n\n\
+     vinoAuthFace, vinoSearch, vinoOpenEffects, or anything else that loads libopenvino) cost in CPU, RAM and NPU.\n\n\
      Usage: vinowatch [OPTIONS] [SECONDS]\n\n\
      Options:\n  \
        --console   Print to the terminal instead of showing a tray icon\n  \
@@ -269,7 +269,7 @@ mod tests {
         let expected = format!(
             "vinoWatch {version}
 Shows what the OpenVINO apps on this machine (vinoWhisper, vinoSpeak, vinoPop,
-vinoAuthFace, vinoSearch, or anything else that loads libopenvino) cost in CPU, RAM and NPU.
+vinoAuthFace, vinoSearch, vinoOpenEffects, or anything else that loads libopenvino) cost in CPU, RAM and NPU.
 
 Usage: vinowatch [OPTIONS] [SECONDS]
 
