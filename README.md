@@ -36,10 +36,10 @@ No root needed. It installs to `~/.local/bin` and starts with your session. For 
 
 | To | Do |
 |---|---|
-| Upgrade | **Check for updates** in the tray menu, or `VINOWATCH_VERSION=vN vinowatch-upgrade` |
+| Upgrade | **Check for updates** in the tray menu, or `vinowatch-upgrade` (add `vN.N.N` for that release) |
 | Build from source | `./install.sh` in a clone |
 | Add or drop the tray later | `vinowatch-upgrade --gui` or `vinowatch-upgrade --no-gui` |
-| Uninstall | The same `curl` command, ending in `sh -s -- --uninstall` |
+| Uninstall | `vinowatch-upgrade --uninstall` (`./install.sh --uninstall` after building from source) |
 
 Reloading a stuck driver needs root, so it has its own one-time setup: `sudo ~/.local/share/vinowatch/install-npu-reset.sh`. If you ran it, run it again with `--uninstall` before you uninstall vinoWatch.
 

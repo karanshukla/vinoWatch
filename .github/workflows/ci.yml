@@ -87,7 +87,7 @@ jobs:
       - run: systemd-analyze verify ./vino-npu-reset.service
 
   # install.sh's release download end to end: checksum refusals,
-  # VINOWATCH_VERSION, the release-archive branch and --uninstall, against a
+  # release selection, the release-archive branch and --uninstall, against a
   # fake curl serving a local release (see the script).
   install-e2e:
     runs-on: ubuntu-latest
