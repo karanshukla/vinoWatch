@@ -5,17 +5,19 @@
 #   --no-gui     only the `vinowatch` command: no tray, unit or launcher entry
 #   --gui        add the tray to an install that left it out
 #   --uninstall  remove vinoWatch again
+#   -h, --help   list the options and change nothing
+#   vN.N.N       install that release, even from a checkout
 #
 # With neither --gui nor --no-gui, an upgrade keeps what is installed and a new
 # install gets the tray.
 #
 # From a checkout it builds from source. Anywhere else, e.g. piped from curl,
-# it downloads the latest release, or the one VINOWATCH_VERSION names
-# (e.g. VINOWATCH_VERSION=v0.1.0):
+# it downloads the latest release, or the one named by, in this order, a vN.N.N
+# argument, VINO_UPDATE_TAG or VINOWATCH_VERSION:
 #   curl -fsSL https://github.com/karanshukla/vinoWatch/releases/latest/download/install.sh | sh
 # with options after `sh -s --`, e.g. `| sh -s -- --no-gui`.
 # It also installs itself as vinowatch-upgrade, which the tray's "Update to
-# vN" runs (VINOWATCH_VERSION=vN vinowatch-upgrade does the same by hand).
+# vN" runs (`vinowatch-upgrade vN` does the same by hand).
 # On Fedora Atomic and other image-based distros, build in a toolbox and run
 # this on the host: it reuses target/release/vinowatch when cargo isn't here.
 set -eu
@@ -32,16 +34,38 @@ hicolor="$data_dir/icons/hicolor"
 # set up later without unpacking the tarball by hand.
 npu_reset="$data_dir/vinowatch"
 
+# Printed from here, not read out of $0, which is the shell when piped.
+usage() {
+    cat <<'EOF'
+Usage: vinowatch-upgrade [--gui | --no-gui] [vN.N.N]
+       vinowatch-upgrade --uninstall
+
+The same options work on install.sh. Piped from curl, put them after `sh -s --`.
+
+  --gui        add the tray to an install that left it out
+  --no-gui     only the vinowatch command: no tray, unit or launcher entry
+  --uninstall  remove vinoWatch
+  -h, --help   show this and change nothing
+  vN.N.N       install that release, even from a checkout
+
+With neither --gui nor --no-gui, an upgrade keeps what is installed and a new
+install gets the tray. Without vN.N.N, a download takes the release named by
+VINO_UPDATE_TAG or VINOWATCH_VERSION, or else the latest.
+EOF
+}
+
 # Everything runs from main, called on the last line, so a download cut
 # short can't run half of this script.
 main() {
-    gui='' uninstall=0
+    gui='' uninstall=0 tag_arg=''
     for arg in "$@"; do
         case "$arg" in
             --gui) gui=1 ;;
             --no-gui) gui=0 ;;
             --uninstall) uninstall=1 ;;
-            *) echo "Unknown option $arg. Use --gui, --no-gui or --uninstall." >&2; exit 2 ;;
+            -h | --help) usage; exit 0 ;;
+            v[0-9]*) tag_arg=$arg ;;
+            *) echo "Unknown option $arg. Try --help." >&2; exit 2 ;;
         esac
     done
 
@@ -66,7 +90,8 @@ main() {
         if [ -e "$bin" ] && [ ! -e "$unit_dir/vinowatch.service" ]; then gui=0; fi
     fi
 
-    find_source
+    here=
+    [ -n "$tag_arg" ] || find_source
     [ -n "$here" ] || download_release
     build_or_reuse
     install_files
@@ -117,9 +142,9 @@ download_release() {
         aarch64 | arm64) arch=aarch64 ;;
         *) echo "No prebuilt binary for $(uname -m). Build from a checkout instead." >&2; exit 1 ;;
     esac
-    version=${VINOWATCH_VERSION:-latest}
+    version=${tag_arg:-${VINO_UPDATE_TAG:-${VINOWATCH_VERSION:-latest}}}
     case "$version" in
-        *[!A-Za-z0-9.+-]*) echo "VINOWATCH_VERSION=$version isn't a release tag like v0.1.0." >&2; exit 1 ;;
+        *[!A-Za-z0-9.+-]*) echo "$version isn't a release tag like v0.1.0." >&2; exit 1 ;;
         [0-9]*) version="v$version" ;;
     esac
     if [ "$version" = latest ]; then
@@ -143,7 +168,7 @@ download_release() {
     fetch "$tmp/$tarball" "$url/$tarball"
     if ! fetch "$tmp/SHA256SUMS" "$url/SHA256SUMS"; then
         echo "Couldn't download SHA256SUMS for vinowatch $version, so the download can't be verified." >&2
-        echo "Pick another release with VINOWATCH_VERSION, or build from a checkout with ./install.sh." >&2
+        echo "Pick another release by its tag (e.g. v0.1.0), or build from a checkout with ./install.sh." >&2
         exit 1
     fi
     count=$(awk -v f="$tarball" '$2 == f { n++ } END { print n + 0 }' "$tmp/SHA256SUMS")
@@ -199,10 +224,10 @@ install_files() {
     # install(1) replaces the file in place, including an old symlink, and a
     # running tray keeps its old inode until the restart below.
     install -Dm755 "$built" "$bin"
-    # This script again, as the tray's "Update to vN": run with VINOWATCH_VERSION
-    # set, from ~/.local/bin, it takes the download path above. Only from a
-    # release: a build from a checkout keeps itself, and the tray links to the
-    # release page instead. An older copy would put the release back over it.
+    # This script again, as the tray's "Update to vN": run from ~/.local/bin, it
+    # takes the download path above. Only from a release: a build from a
+    # checkout keeps itself, and the tray links to the release page instead. An
+    # older copy would put the release back over it.
     if [ -f "$here/Cargo.toml" ]; then
         rm -f "$upgrade"
     else

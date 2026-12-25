@@ -1,13 +1,13 @@
 #!/bin/sh
 # End-to-end tests for install.sh's release download: checksum checks,
-# VINOWATCH_VERSION handling, the release-archive branch and --uninstall.
+# --help, picking a release, the release-archive branch and --uninstall.
 #
 # Usage: tests/install-e2e.sh path/to/vinowatch
 #
 # Nothing is downloaded and nothing touches the real home: a fake curl on
 # PATH serves files from a local directory (and logs the URLs asked for), a
-# fake systemctl fails like a machine with no user session, and every run
-# gets its own HOME.
+# fake systemctl fails like a machine with no user session, a fake cargo
+# fails instead of building the checkout, and every run gets its own HOME.
 set -eu
 
 if [ $# -ne 1 ] || [ ! -x "$1" ]; then
@@ -46,7 +46,10 @@ echo "$url" >> "$FAKE_RELEASE/urls"
 cp "$FAKE_RELEASE/$(basename "$url")" "$out"
 EOF
 printf '#!/bin/sh\nexit 1\n' > "$work/fakebin/systemctl"
-chmod +x "$work/fakebin/curl" "$work/fakebin/systemctl"
+printf '#!/bin/sh\necho "fake cargo" >&2\nexit 1\n' > "$work/fakebin/cargo"
+printf '#!/bin/sh\nexit 0\n' > "$work/fakebin/dbus-send"
+chmod +x "$work/fakebin/curl" "$work/fakebin/systemctl" "$work/fakebin/cargo" \
+    "$work/fakebin/dbus-send"
 
 failures=0
 fail() { echo "FAIL: $*" >&2; failures=$((failures + 1)); }
@@ -61,6 +64,7 @@ serve() {
 # run [ENV=VALUE...]: install.sh piped into sh, as the README says, in a new
 # home, or in $keep_home. $args holds its options.
 keep_home='' args=''
+# shellcheck disable=SC2086 # $args is split into options on purpose
 run() {
     home=${keep_home:-$(mktemp -d "$work/home.XXXXXX")}
     : > "$work/release/urls"
@@ -196,6 +200,75 @@ expect_refused "VINOWATCH_VERSION='v1;x'" "isn't a release tag"
 [ ! -s "$work/release/urls" ] || fail "fetched with a bad version"
 run VINOWATCH_VERSION='../../x'
 expect_refused "VINOWATCH_VERSION=../../x" "isn't a release tag"
+
+# expect_release TAG WHAT: the last run downloaded that release.
+expect_release() {
+    [ "$status" -eq 0 ] || fail "$2: exit $status: $(cat "$work/out")"
+    grep -qx "https://github.com/karanshukla/vinoWatch/releases/download/$1/$tarball" \
+        "$work/release/urls" || fail "$2: $(cat "$work/release/urls")"
+}
+run VINO_UPDATE_TAG=v0.4.0
+expect_release v0.4.0 "VINO_UPDATE_TAG"
+run VINO_UPDATE_TAG=v0.4.0 VINOWATCH_VERSION=v0.3.0
+expect_release v0.4.0 "VINO_UPDATE_TAG over VINOWATCH_VERSION"
+args=v0.5.0
+run VINO_UPDATE_TAG=v0.4.0 VINOWATCH_VERSION=v0.3.0
+expect_release v0.5.0 "an argument over both variables"
+args='v1;x'
+run
+expect_refused "argument v1;x" "isn't a release tag"
+[ ! -s "$work/release/urls" ] || fail "fetched with a bad argument"
+args=v1/../../x
+run
+expect_refused "argument v1/../../x" "isn't a release tag"
+args=
+run VINO_UPDATE_TAG='../../x'
+expect_refused "VINO_UPDATE_TAG=../../x" "isn't a release tag"
+
+# run_checkout [ARG...]: ./install.sh in the clone.
+run_checkout() {
+    home=$(mktemp -d "$work/home.XXXXXX")
+    : > "$work/release/urls"
+    set +e
+    env -i PATH="$work/fakebin:/usr/bin:/bin" HOME="$home" FAKE_RELEASE="$work/release" \
+        VINO_UPDATE_TAG=v0.4.0 sh "$repo/install.sh" "$@" > "$work/out" 2>&1
+    status=$?
+    set -e
+}
+run_checkout v0.5.0
+expect_release v0.5.0 "a version argument in a checkout"
+[ -x "$home/.local/bin/vinowatch-upgrade" ] || fail "release from a checkout: no vinowatch-upgrade"
+# The variables don't turn a build from source into a download.
+run_checkout
+grep -q "fake cargo" "$work/out" || fail "checkout: didn't build: $(cat "$work/out")"
+[ ! -s "$work/release/urls" ] || fail "checkout: downloaded"
+
+# --help and -h print the options, piped or as a file, and do nothing else.
+expect_help() {
+    [ "$status" -eq 0 ] || fail "$1: exit $status"
+    grep -q '^Usage: vinowatch-upgrade' "$work/out" || fail "$1: $(cat "$work/out")"
+    [ ! -s "$work/release/urls" ] || fail "$1: downloaded"
+    [ -z "$(find "$home" -type f)" ] || fail "$1: changed something"
+}
+for args in --help -h "--uninstall --help" "v0.5.0 -h"; do
+    run
+    expect_help "piped $args"
+done
+args=
+run_checkout --help
+expect_help "file --help"
+
+# The installed copy removes the install, itself included.
+run
+home_installed=$home
+set +e
+env -i PATH="$work/fakebin:/usr/bin:/bin" HOME="$home_installed" \
+    "$home_installed/.local/bin/vinowatch-upgrade" --uninstall > "$work/out" 2>&1
+status=$?
+set -e
+[ "$status" -eq 0 ] || fail "vinowatch-upgrade --uninstall: exit $status: $(cat "$work/out")"
+left=$(find "$home_installed" -type f)
+[ -z "$left" ] || fail "vinowatch-upgrade --uninstall left: $left"
 
 # A tarball that doesn't match its checksum.
 printf 'not the release' > "$work/bad.tar.gz"
