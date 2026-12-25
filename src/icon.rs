@@ -821,11 +821,15 @@ mod tests {
     #[test]
     fn install_sh_uninstalls_every_icon() {
         let script = include_str!("../install.sh");
-        let uninstall = &script[script.find("--uninstall\" ]").expect("uninstall branch")..];
-        let uninstall = &uninstall[..uninstall.find("exit 0").unwrap()];
+        let between = |start: &str, end: &str| {
+            let rest = &script[script.find(start).expect(start)..];
+            &rest[..rest.find(end).expect(end)]
+        };
+        assert!(between("if [ \"$uninstall\" = 1 ]", "exit 0").contains("remove_tray\n"));
+        let removed = between("remove_tray() {", "\n}");
         for (name, _) in files() {
             assert!(
-                uninstall.contains(&format!("\"$hicolor/{name}\"")),
+                removed.contains(&format!("\"$hicolor/{name}\"")),
                 "install.sh --uninstall doesn't remove {name}"
             );
         }
