@@ -5,17 +5,19 @@ All notable changes to vinoWatch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.0] - 2026-12-25
 
 ### Added
 
 - `vinowatch status`, `vinowatch watch` and `vinowatch check-npu`. The flags they stand for still work.
 - `install.sh --no-gui` installs only the `vinowatch` command, from a build without the tray. Upgrades keep it that way, and `vinowatch-upgrade --gui` adds the tray.
 - `install.sh` and `vinowatch-upgrade` take `--help`, a `vN.N.N` release argument and `VINO_UPDATE_TAG`. `VINOWATCH_VERSION` still works.
+- Recognises `vinoOpenEffects` alongside the other vino apps.
 
 ### Changed
 
 - Built on vino-ui 0.8.0.
+- Differentiated idle, active and warning tray icon states, and hardened update checks and `dev` build handling.
 
 ## [0.8.1] - 2026-11-27
 
