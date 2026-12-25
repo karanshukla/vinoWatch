@@ -14,7 +14,7 @@ Guidance for Claude Code when working in this repository.
 - `src/tray/`: ksni StatusNotifierItem, behind the default `tray` feature. `mod.rs` is the item, its icon state and the poll loop; `menu.rs` builds the menu from that state (`build_menu`, which takes what is installed as an argument so tests read the rows as data); `actions.rs` the state of the driver and update actions (`Job`, `Driver`, `Update`); `jobs.rs` runs them off the tray's thread (`dispatch`); `host.rs` is what differs between tray hosts, and `HostTracker`; `testing.rs` is shared by the tray's tests. `sample::testing::proc_row` is the test builder for a `Proc`.
 - `src/icon.rs`, `src/raster.rs`, `src/png.rs`: the icons, drawn from one dial geometry (`DIAL`, `SYMBOLIC`) as tray pixmaps, as the SVGs `--install-icons` writes, and as the PNG meters on each menu row (dbusmenu only takes PNG). `data/` holds the generated SVGs; after changing the geometry or palette run `VINOWATCH_BLESS_ICONS=1 cargo test`.
 - `src/driver.rs`: the stuck-`intel_vpu` probe (runs Python, as vinoPop's `npu_canary.py`) and the reload via `vino-npu-reset.service`. Root half: `install-npu-reset.sh`, `vino-npu-reset.service`, `vino-npu-reset.rules`.
-- `src/cli.rs`: flags. The usage text and every error message are pinned by its tests.
+- `src/cli.rs`: commands and flags. The usage text and every error message are pinned by its tests.
 - `src/version.rs`: `VERSION`, the one constant `--version`, the help, the tray menu and the update check use: `VINOWATCH_VERSION` at build time (release CI sets it from the tag, `package-release.sh` requires it) or `dev`. A stamp that isn't the Cargo.toml version fails to compile.
 - `src/update.rs`: the update check and install, through `systemd-run --user`; `found_in` is the pure half.
 - `docs/`: user docs the README links to. Measurements that used to sit in comments live there, with their dates. `docs/hand-written.md` is for contributors: what `serde_json`, `png` and `lexopt` cost when tried, and why the argument parser stayed. `png.rs` is a thin wrapper over the `png` crate.
@@ -31,6 +31,7 @@ cargo deny check
 
 CI runs those, plus `shellcheck` on every script, `systemd-analyze verify` on both units, a `cargo +1.95 check` against `rust-version` (sysinfo sets that floor; raise both together), and:
 
+- Releases carry two binaries: `vinowatch`, and `vinowatch-cli` built with `--no-default-features`, which `install.sh --no-gui` installs as `vinowatch`.
 - `tests/install-e2e.sh`: install.sh's download path against a fake `curl` and `systemctl` on `PATH` and a throwaway `HOME`. Needs a tray build (`cargo build`), or the icon checks fail.
 - `tests/polkit-rule.js`: the reset rule against fake polkit requests (`node`).
 - `release-build`: `.github/package-release.sh` (shared with `release.yml`), then `tests/release-smoke.sh` runs each tarball's binary, aarch64 under qemu-user.

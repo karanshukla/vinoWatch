@@ -1,12 +1,19 @@
 #!/bin/sh
 # Install vinoWatch for the current user: the binary, a systemd user unit
-# that starts the tray with the graphical session, and an app launcher entry. Run with --uninstall to
-# remove them again.
+# that starts the tray with the graphical session, and an app launcher entry.
+#
+#   --no-gui     only the `vinowatch` command: no tray, unit or launcher entry
+#   --gui        add the tray to an install that left it out
+#   --uninstall  remove vinoWatch again
+#
+# With neither --gui nor --no-gui, an upgrade keeps what is installed and a new
+# install gets the tray.
 #
 # From a checkout it builds from source. Anywhere else, e.g. piped from curl,
 # it downloads the latest release, or the one VINOWATCH_VERSION names
 # (e.g. VINOWATCH_VERSION=v0.1.0):
 #   curl -fsSL https://github.com/karanshukla/vinoWatch/releases/latest/download/install.sh | sh
+# with options after `sh -s --`, e.g. `| sh -s -- --no-gui`.
 # It also installs itself as vinowatch-upgrade, which the tray's "Update to
 # vN" runs (VINOWATCH_VERSION=vN vinowatch-upgrade does the same by hand).
 # On Fedora Atomic and other image-based distros, build in a toolbox and run
@@ -28,18 +35,22 @@ npu_reset="$data_dir/vinowatch"
 # Everything runs from main, called on the last line, so a download cut
 # short can't run half of this script.
 main() {
-    if [ "${1:-}" = "--uninstall" ]; then
-        systemctl --user disable --now vinowatch.service 2>/dev/null || true
-        rm -f "$bin" "$upgrade" "$unit_dir/vinowatch.service" "$autostart" \
-            "$launcher" \
-            "$hicolor/scalable/apps/vinowatch.svg" \
-            "$hicolor/symbolic/apps/vinowatch-symbolic.svg" \
-            "$hicolor/symbolic/apps/vinowatch-active-symbolic.svg" \
-            "$hicolor/symbolic/apps/vinowatch-low-memory-symbolic.svg" \
+    gui='' uninstall=0
+    for arg in "$@"; do
+        case "$arg" in
+            --gui) gui=1 ;;
+            --no-gui) gui=0 ;;
+            --uninstall) uninstall=1 ;;
+            *) echo "Unknown option $arg. Use --gui, --no-gui or --uninstall." >&2; exit 2 ;;
+        esac
+    done
+
+    if [ "$uninstall" = 1 ]; then
+        remove_tray
+        rm -f "$bin" "$upgrade" \
             "$npu_reset/install-npu-reset.sh" "$npu_reset/vino-npu-reset.service" \
             "$npu_reset/vino-npu-reset.rules"
         rmdir "$npu_reset" 2>/dev/null || true
-        systemctl --user daemon-reload 2>/dev/null || true
         echo "Removed vinoWatch."
         # The root half lives in /etc, out of this script's reach.
         if [ -f /etc/systemd/system/vino-npu-reset.service ]; then
@@ -50,11 +61,37 @@ main() {
         exit 0
     fi
 
+    if [ -z "$gui" ]; then
+        gui=1
+        if [ -e "$bin" ] && [ ! -e "$unit_dir/vinowatch.service" ]; then gui=0; fi
+    fi
+
     find_source
     [ -n "$here" ] || download_release
     build_or_reuse
     install_files
-    start_with_the_session
+    if [ "$gui" = 1 ]; then
+        install_tray_files
+        start_with_the_session
+    else
+        remove_tray
+        echo "Installed $bin, without the tray. Try: vinowatch status"
+        case ":$PATH:" in
+            *":$HOME/.local/bin:"*) ;;
+            *) echo "$HOME/.local/bin is not on your PATH; add it to run vinowatch by name." ;;
+        esac
+    fi
+}
+
+# Everything only the tray uses.
+remove_tray() {
+    systemctl --user disable --now vinowatch.service 2>/dev/null || true
+    rm -f "$unit_dir/vinowatch.service" "$autostart" "$launcher" \
+        "$hicolor/scalable/apps/vinowatch.svg" \
+        "$hicolor/symbolic/apps/vinowatch-symbolic.svg" \
+        "$hicolor/symbolic/apps/vinowatch-active-symbolic.svg" \
+        "$hicolor/symbolic/apps/vinowatch-low-memory-symbolic.svg"
+    systemctl --user daemon-reload 2>/dev/null || true
 }
 
 # Sets $here to the checkout or unpacked release this script sits in, or
@@ -128,7 +165,11 @@ build_or_reuse() {
     if [ -f "$here/Cargo.toml" ]; then
         built="$here/target/release/vinowatch"
         if command -v cargo >/dev/null 2>&1; then
-            cargo build --release --locked --manifest-path "$here/Cargo.toml"
+            if [ "$gui" = 1 ]; then
+                cargo build --release --locked --manifest-path "$here/Cargo.toml"
+            else
+                cargo build --release --locked --no-default-features --manifest-path "$here/Cargo.toml"
+            fi
         elif [ -x "$built" ]; then
             # An image-based host (Silverblue, Kinoite, Bazzite, Aeon) keeps
             # toolchains in a toolbox; installing still has to happen out here,
@@ -142,8 +183,15 @@ build_or_reuse() {
             echo "      toolbox run cargo build --release --locked && ./install.sh" >&2
             exit 1
         fi
-    else
+    elif [ "$gui" = 1 ]; then
         built="$here/vinowatch"
+    else
+        # Built without the tray, so plain `vinowatch` prints to the terminal.
+        built="$here/vinowatch-cli"
+        if [ ! -f "$built" ]; then
+            echo "That release has no build without the tray. Pick a newer one, or pass --gui." >&2
+            exit 1
+        fi
     fi
 }
 
@@ -151,7 +199,6 @@ install_files() {
     # install(1) replaces the file in place, including an old symlink, and a
     # running tray keeps its old inode until the restart below.
     install -Dm755 "$built" "$bin"
-    install -Dm644 "$here/vinowatch.service" "$unit_dir/vinowatch.service"
     # This script again, as the tray's "Update to vN": run with VINOWATCH_VERSION
     # set, from ~/.local/bin, it takes the download path above. Only from a
     # release: a build from a checkout keeps itself, and the tray links to the
@@ -170,6 +217,10 @@ install_files() {
         install -Dm644 "$here/vino-npu-reset.service" "$npu_reset/vino-npu-reset.service"
         install -Dm644 "$here/vino-npu-reset.rules" "$npu_reset/vino-npu-reset.rules"
     fi
+}
+
+install_tray_files() {
+    install -Dm644 "$here/vinowatch.service" "$unit_dir/vinowatch.service"
     # The tray draws its own icons too, so a build without this flag (an older
     # release, or --no-default-features) still shows one.
     if ! "$bin" --install-icons "$data_dir" >/dev/null 2>&1; then

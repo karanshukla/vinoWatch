@@ -12,7 +12,13 @@ pub fn usage() -> String {
 
 const USAGE_BODY: &str = "Shows what the OpenVINO apps on this machine (vinoWhisper, vinoSpeak, vinoPop,\n\
      vinoAuthFace, vinoSearch, vinoOpenEffects, or anything else that loads libopenvino) cost in CPU, RAM and NPU.\n\n\
-     Usage: vinowatch [OPTIONS] [SECONDS]\n\n\
+     Usage: vinowatch [COMMAND] [OPTIONS] [SECONDS]\n\n\
+     Without a command it shows the tray icon, or in a build without the tray\n\
+     (install.sh --no-gui) does what watch does.\n\n\
+     Commands:\n  \
+       status      Print one report and exit, like --once\n  \
+       watch       Keep printing reports, like --console\n  \
+       check-npu   Check whether the driver is stuck, like --check-npu\n\n\
      Options:\n  \
        --console   Print to the terminal instead of showing a tray icon\n  \
        --json      Like --console, one JSON object per poll\n  \
@@ -60,7 +66,16 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
     let mut probe_python = None;
     let mut interval = None;
     let mut warn_below = DEFAULT_WARN_BELOW;
-    let mut args = args.into_iter();
+    let mut args = args.into_iter().peekable();
+    match args.peek().map(String::as_str) {
+        Some("status") => once = true,
+        Some("watch") => console = true,
+        Some("check-npu") => check_npu = true,
+        _ => {}
+    }
+    if console || once || check_npu {
+        args.next();
+    }
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
@@ -173,6 +188,30 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_command_does_what_its_flag_does() {
+        for (command, flag) in [
+            (&["status"][..], &["--once"][..]),
+            (&["status", "--json", "5"], &["--once", "--json", "5"]),
+            (&["watch", "5"], &["--console", "5"]),
+            (&["check-npu"], &["--check-npu"]),
+        ] {
+            assert!(p(flag).is_ok(), "{flag:?}");
+            assert_eq!(p(command), p(flag), "{command:?}");
+        }
+    }
+
+    #[test]
+    fn a_command_only_comes_first() {
+        for bad in [
+            &["5", "status"][..],
+            &["--json", "watch"],
+            &["status", "watch"],
+        ] {
+            assert!(p(bad).is_err(), "{bad:?}");
+        }
+    }
+
     #[cfg(feature = "tray")]
     #[test]
     fn tray_is_the_default() {
@@ -271,7 +310,15 @@ mod tests {
 Shows what the OpenVINO apps on this machine (vinoWhisper, vinoSpeak, vinoPop,
 vinoAuthFace, vinoSearch, vinoOpenEffects, or anything else that loads libopenvino) cost in CPU, RAM and NPU.
 
-Usage: vinowatch [OPTIONS] [SECONDS]
+Usage: vinowatch [COMMAND] [OPTIONS] [SECONDS]
+
+Without a command it shows the tray icon, or in a build without the tray
+(install.sh --no-gui) does what watch does.
+
+Commands:
+  status      Print one report and exit, like --once
+  watch       Keep printing reports, like --console
+  check-npu   Check whether the driver is stuck, like --check-npu
 
 Options:
   --console   Print to the terminal instead of showing a tray icon

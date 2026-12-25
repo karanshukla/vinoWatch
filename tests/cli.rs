@@ -36,7 +36,7 @@ fn version_and_help() {
     assert_eq!(stdout(&out), format!("vinowatch {}\n", expected_version()));
     let out = vinowatch(&["-h"]);
     assert_eq!(out.status.code(), Some(0));
-    assert!(stdout(&out).contains("Usage: vinowatch [OPTIONS] [SECONDS]"));
+    assert!(stdout(&out).contains("Usage: vinowatch [COMMAND] [OPTIONS] [SECONDS]"));
 }
 
 #[test]

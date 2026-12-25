@@ -29,6 +29,9 @@ tarball="vinowatch-$arch-linux.tar.gz"
 # A release laid out as release.yml packs it.
 mkdir -p "$work/pack/vinowatch" "$work/release" "$work/fakebin"
 cp "$binary" "$work/pack/vinowatch/vinowatch"
+# Stands in for the build without the tray, and says which one was installed.
+printf '#!/bin/sh\necho "no tray"\n' > "$work/pack/vinowatch/vinowatch-cli"
+chmod +x "$work/pack/vinowatch/vinowatch-cli"
 cp "$repo/vinowatch.service" "$repo/install.sh" "$repo/install-npu-reset.sh" \
     "$repo/vino-npu-reset.service" "$repo/vino-npu-reset.rules" "$work/pack/vinowatch/"
 tar -czf "$work/good.tar.gz" -C "$work/pack" vinowatch
@@ -55,13 +58,15 @@ serve() {
     [ "$2" = - ] || cp "$2" "$work/release/SHA256SUMS"
 }
 
-# run [ENV=VALUE...] -- ARGS: install.sh piped into sh, as the README says.
+# run [ENV=VALUE...]: install.sh piped into sh, as the README says, in a new
+# home, or in $keep_home. $args holds its options.
+keep_home='' args=''
 run() {
-    home=$(mktemp -d "$work/home.XXXXXX")
+    home=${keep_home:-$(mktemp -d "$work/home.XXXXXX")}
     : > "$work/release/urls"
     set +e
     env -i PATH="$work/fakebin:/usr/bin:/bin" HOME="$home" FAKE_RELEASE="$work/release" \
-        "$@" sh -s < "$repo/install.sh" > "$work/out" 2>&1
+        "$@" sh -s -- $args < "$repo/install.sh" > "$work/out" 2>&1
     status=$?
     set -e
 }
@@ -145,6 +150,39 @@ set -e
 rm -f "$home/systemctl.log"
 left=$(find "$home" -type f)
 [ -z "$left" ] || fail "uninstall left: $left"
+
+# --no-gui installs the command and nothing of the tray, an upgrade with no
+# option keeps it that way, --gui adds the tray, and --no-gui takes it away.
+is_command_only() {
+    [ "$status" -eq 0 ] || fail "$1: exit $status: $(cat "$work/out")"
+    [ "$("$home/.local/bin/vinowatch")" = "no tray" ] || fail "$1: not the build without the tray"
+    [ -x "$home/.local/bin/vinowatch-upgrade" ] || fail "$1: no vinowatch-upgrade"
+    left=$(find "$home" -name '*.desktop' -o -name '*.svg' -o -name vinowatch.service)
+    [ -z "$left" ] || fail "$1: tray files: $left"
+}
+args=--no-gui
+run
+is_command_only "--no-gui"
+keep_home=$home args=
+run
+is_command_only "upgrade of a --no-gui install"
+args=--gui
+run
+[ "$status" -eq 0 ] || fail "--gui: exit $status: $(cat "$work/out")"
+cmp -s "$binary" "$home/.local/bin/vinowatch" || fail "--gui: not the tray build"
+[ -f "$home/.config/systemd/user/vinowatch.service" ] || fail "--gui: no unit"
+args=
+run
+[ -f "$home/.config/systemd/user/vinowatch.service" ] || fail "upgrade dropped the tray"
+args=--no-gui
+run
+is_command_only "--no-gui over the tray"
+keep_home=
+args=--nope
+run
+[ "$status" -eq 2 ] || fail "--nope: exit $status, wanted 2"
+[ -z "$(find "$home" -type f)" ] || fail "--nope: installed anyway"
+args=
 
 # A version picks that release, with or without the v.
 run VINOWATCH_VERSION=0.3.0
