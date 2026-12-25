@@ -14,9 +14,12 @@ export VINOWATCH_VERSION
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
 mkdir -p dist
 for arch in x86_64 aarch64; do
-    cargo build --release --locked --target "$arch-unknown-linux-musl"
     dir="dist/vinowatch"
     rm -rf "$dir" && mkdir -p "$dir"
+    # What install.sh --no-gui installs. First, as both builds write the same path.
+    cargo build --release --locked --no-default-features --target "$arch-unknown-linux-musl"
+    cp "target/$arch-unknown-linux-musl/release/vinowatch" "$dir/vinowatch-cli"
+    cargo build --release --locked --target "$arch-unknown-linux-musl"
     cp "target/$arch-unknown-linux-musl/release/vinowatch" vinowatch.service install.sh \
         install-npu-reset.sh vino-npu-reset.service vino-npu-reset.rules "$dir"
     tar -czf "dist/vinowatch-$arch-linux.tar.gz" -C dist vinowatch

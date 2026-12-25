@@ -90,7 +90,7 @@ fn tray_main(
     match tray::run(interval, warn_below, probe_python) {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
-            eprintln!("vinowatch: {msg}\nWithout a tray host, run `vinowatch --console`.");
+            eprintln!("vinowatch: {msg}\nWithout a tray host, run `vinowatch watch`.");
             ExitCode::FAILURE
         }
     }

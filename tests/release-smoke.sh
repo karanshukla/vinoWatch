@@ -18,28 +18,35 @@ for arch in x86_64 aarch64; do
     mkdir -p "$work/$arch"
     tar -xzf "$tarball" -C "$work/$arch"
     dir="$work/$arch/vinowatch"
-    for f in vinowatch vinowatch.service install.sh install-npu-reset.sh \
+    for f in vinowatch vinowatch-cli vinowatch.service install.sh install-npu-reset.sh \
         vino-npu-reset.service vino-npu-reset.rules; do
         [ -f "$dir/$f" ] || { echo "$tarball has no $f" >&2; exit 1; }
     done
-    info=$(file -b "$dir/vinowatch")
-    case "$info" in
-        *"static"*) ;;
-        *) echo "$arch binary isn't static: $info" >&2; exit 1 ;;
-    esac
+    for bin in vinowatch vinowatch-cli; do
+        info=$(file -b "$dir/$bin")
+        case "$info" in
+            *"static"*) ;;
+            *) echo "$arch $bin isn't static: $info" >&2; exit 1 ;;
+        esac
+    done
 
     if [ "$arch" = "$(uname -m)" ]; then
-        run="$dir/vinowatch"
+        run=""
     else
         # Ubuntu's qemu-user is static and drops the -static suffix.
         qemu=$(command -v "qemu-$arch-static" || command -v "qemu-$arch") ||
             { echo "no qemu-$arch" >&2; exit 1; }
-        run="$qemu $dir/vinowatch"
+        run="$qemu"
     fi
-    got=$($run --version)
-    [ "$got" = "vinowatch $version" ] || { echo "$arch: '$got', wanted 'vinowatch $version'" >&2; exit 1; }
-    $run --once --json 1 | jq -e '.processes | type == "array"' >/dev/null
-    $run --install-icons "$work/$arch/icons" >/dev/null
+    for bin in vinowatch vinowatch-cli; do
+        got=$($run "$dir/$bin" --version)
+        [ "$got" = "vinowatch $version" ] || { echo "$arch $bin: '$got', wanted 'vinowatch $version'" >&2; exit 1; }
+        $run "$dir/$bin" status --json 1 | jq -e '.processes | type == "array"' >/dev/null
+    done
+    if $run "$dir/vinowatch-cli" --install-icons "$work/none" 2>/dev/null; then
+        echo "$arch: vinowatch-cli was built with the tray" >&2; exit 1
+    fi
+    $run "$dir/vinowatch" --install-icons "$work/$arch/icons" >/dev/null
     [ "$(find "$work/$arch/icons" -name '*.svg' | wc -l)" -eq 4 ]
     echo "$arch: ok"
 done

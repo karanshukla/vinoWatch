@@ -32,27 +32,28 @@ It knows these apps by name. Anything else that loads `libopenvino` shows up und
 curl -fsSL https://github.com/karanshukla/vinoWatch/releases/latest/download/install.sh | sh
 ```
 
-No root needed. It installs to `~/.local/bin` and starts with your session.
+No root needed. It installs to `~/.local/bin` and starts with your session. For the terminal command without the tray, end it in `sh -s -- --no-gui`.
 
 | To | Do |
 |---|---|
 | Upgrade | **Check for updates** in the tray menu, or `VINOWATCH_VERSION=vN vinowatch-upgrade` |
 | Build from source | `./install.sh` in a clone |
+| Add or drop the tray later | `vinowatch-upgrade --gui` or `vinowatch-upgrade --no-gui` |
 | Uninstall | The same `curl` command, ending in `sh -s -- --uninstall` |
 
 Reloading a stuck driver needs root, so it has its own one-time setup: `sudo ~/.local/share/vinowatch/install-npu-reset.sh`. If you ran it, run it again with `--uninstall` before you uninstall vinoWatch.
 
 ## Requirements
 
-- A systemd user session, and `curl` or `wget`, `tar` and `sha256sum` for the installer.
-- A desktop with a system tray. [Some need an extra step](docs/desktops.md).
+- For the tray, a systemd user session. `curl` or `wget`, `tar` and `sha256sum` for the installer.
+- For the tray icon, a desktop with a system tray. [Some need an extra step](docs/desktops.md).
 
 ## Usage
 
-Click the tray icon, or run it in a terminal:
+Click the tray icon, or use the terminal:
 
 ```text
-$ vinowatch --once 1
+$ vinowatch status 1
 vinoWatch: monitoring OpenVINO processes every 1s
 NPU 37%
 OpenVINO apps hold 1.4 GiB of 7.6 GiB RAM, 4.9 GiB available
@@ -61,10 +62,10 @@ OpenVINO apps hold 1.4 GiB of 7.6 GiB RAM, 4.9 GiB available
 ```
 
 ```sh
-vinowatch --console [SECONDS]    # keep printing (default every 2 seconds)
-vinowatch --json                 # one JSON object per poll
-vinowatch --warn-below 25        # warn when available memory drops below 25%
-vinowatch --check-npu            # is the driver stuck? (exit 0 no, 1 yes, 3 unknown)
+vinowatch watch [SECONDS]        # keep printing (default every 2 seconds)
+vinowatch status --json          # one JSON object (watch --json: one per poll)
+vinowatch watch --warn-below 25  # warn when available memory drops below 25%
+vinowatch check-npu              # is the driver stuck? (exit 0 no, 1 yes, 3 unknown)
 ```
 
 To build it without the tray, use `cargo build --release --no-default-features`.

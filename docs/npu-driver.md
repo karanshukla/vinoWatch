@@ -12,7 +12,7 @@ The probe compiles and runs a tiny test model on the NPU, creates a second OpenV
 2. A running `vino*` app's virtual environment interpreter
 3. `python3` from `PATH`
 
-From a terminal, run `vinowatch --check-npu`:
+From a terminal, run `vinowatch check-npu`:
 
 | Exit code | Meaning |
 |---|---|

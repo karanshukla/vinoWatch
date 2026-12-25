@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `vinowatch status`, `vinowatch watch` and `vinowatch check-npu`. The flags they stand for still work.
+- `install.sh --no-gui` installs only the `vinowatch` command, from a build without the tray. Upgrades keep it that way, and `vinowatch-upgrade --gui` adds the tray.
+
 ### Changed
 
 - Built on vino-ui 0.8.0.
