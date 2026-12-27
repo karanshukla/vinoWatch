@@ -753,9 +753,9 @@ dependencies = [
 
 [[package]]
 name = "vino-user-interface"
-version = "0.8.0"
+version = "0.8.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c58cc6c0df0ae907da6b51adb02b1d6c4e12e1510ab7116821bd89d57ae2853"
+checksum = "1ee3125c643f7f8b7689202cc3b01aad39a2452e04a82e0324a2015f96bf83aa"
 dependencies = [
  "serde_json",
 ]
