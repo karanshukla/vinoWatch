@@ -1,6 +1,6 @@
 //! The menu, built from the tray's state as plain rows.
 
-use ksni::menu::{MenuItem, StandardItem};
+use ksni::menu::{CheckmarkItem, MenuItem, StandardItem};
 use vino_ui::family::{self, App};
 use vino_ui::tray::MenuIcon;
 
@@ -12,7 +12,7 @@ use super::{
 use crate::driver;
 use crate::icon::{self, State};
 use crate::sample::Proc;
-use crate::update;
+use crate::update::{self, Choices};
 
 /// One process holding this share of RAM gets an amber row: about 3 GiB on a
 /// 16 GiB machine. Its RAM meter is full here.
@@ -89,6 +89,7 @@ impl WatchTray {
             RowIcon::Named("vinowatch"),
         ));
         items.push(self.update_item(installed.upgrade_command));
+        items.extend(self.update_choices(crate::version::VERSION, installed.upgrade_command));
         items.push(quit_item());
         items
     }
@@ -145,6 +146,63 @@ impl WatchTray {
             ..Default::default()
         }
         .into()
+    }
+
+    /// What's new, once there is something, and the two update switches. A
+    /// build from source has none: it is updated from its checkout.
+    pub(super) fn update_choices(&self, version: &str, can_install: bool) -> Vec<MenuItem<Self>> {
+        let mut items = Vec::new();
+        if let Update::Available(tag) = &self.update {
+            let url = format!(
+                "https://github.com/{}/releases/tag/{tag}",
+                App::Watch.repo()
+            );
+            items.push(
+                StandardItem {
+                    label: menu_text(&format!("What's new in {tag}")),
+                    icon_name: MenuIcon::About.name().into(),
+                    activate: Box::new(move |_: &mut Self| {
+                        if let Err(e) = family::open(&url) {
+                            eprintln!("vinowatch: couldn't open {url}: {e}");
+                        }
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+        if vino_ui::update::version_parts(version).is_none() {
+            return items;
+        }
+        let choice = |label: &str, checked: bool, flipped: Choices| {
+            CheckmarkItem {
+                label: label.into(),
+                checked,
+                activate: Box::new(move |tray: &mut Self| tray.choose_updates(flipped)),
+                ..Default::default()
+            }
+            .into()
+        };
+        let now = self.updates;
+        items.push(choice(
+            "Remind me about updates",
+            now.reminders,
+            Choices {
+                reminders: !now.reminders,
+                ..now
+            },
+        ));
+        if now.reminders && can_install {
+            items.push(choice(
+                "Install updates automatically",
+                now.install,
+                Choices {
+                    install: !now.install,
+                    ..now
+                },
+            ));
+        }
+        items
     }
 
     /// Processes with `/dev/accel` open: `modprobe -r` refuses while any do.
@@ -304,6 +362,29 @@ mod tests {
                 || label == "vinoWhisper"),
             "{all:?}"
         );
+    }
+
+    #[test]
+    fn the_update_switches_are_for_releases_only() {
+        let mut tray = WatchTray::new(None, None);
+        let shown = |tray: &WatchTray, version: &str, can_install: bool| -> Vec<(String, bool)> {
+            tray.update_choices(version, can_install)
+                .iter()
+                .filter_map(|item| match item {
+                    MenuItem::Checkmark(item) => Some((item.label.clone(), item.checked)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let (remind, install) = ("Remind me about updates", "Install updates automatically");
+        assert_eq!(shown(&tray, "0.9.0", true), [(remind.into(), false)]);
+        tray.updates.reminders = true;
+        assert_eq!(
+            shown(&tray, "0.9.0", true),
+            [(remind.into(), true), (install.into(), false)]
+        );
+        assert_eq!(shown(&tray, "0.9.0", false), [(remind.into(), true)]);
+        assert!(shown(&tray, "dev", true).is_empty());
     }
 
     const GIB: u64 = 1024 * 1024 * 1024;

@@ -3,10 +3,12 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use super::WatchTray;
 use super::actions::{Driver, DriverJob, Job, Update, UpdateJob};
+use super::{INSTALL_UPDATE, WatchTray};
 use crate::driver::{self, Verdict};
 use crate::update::{self, Found};
+use vino_ui::App;
+use vino_ui::update::Daily;
 
 /// The tray item is gone, so there is nothing left to run jobs for.
 pub(super) struct TrayGone;
@@ -32,6 +34,47 @@ pub(super) async fn dispatch(job: Job, handle: &ksni::Handle<WatchTray>) -> Resu
         }
     }
     Ok(())
+}
+
+/// The daily look, on a task of its own. A newer release shows in the menu,
+/// and either is installed or gets one notification.
+pub(super) fn remind(handle: &ksni::Handle<WatchTray>) {
+    let handle = handle.clone();
+    tokio::spawn(async move {
+        if handle.update(|tray| tray.wants_reminder()).await != Some(true) {
+            return;
+        }
+        let daily = Daily::new(App::Watch);
+        let record = daily.clone();
+        let look = move || update::look(&record, crate::version::VERSION);
+        let Ok(Some(tag)) = tokio::task::spawn_blocking(look).await else {
+            return;
+        };
+        let install = handle
+            .update(|tray| {
+                // A click may have started a check or an install meanwhile.
+                if !tray.wants_reminder() {
+                    return None;
+                }
+                tray.update = Update::Available(tag.clone());
+                let install = tray.updates.install
+                    && update::upgrade_command().is_some()
+                    && daily.first_try(&tag);
+                if install {
+                    tray.start(INSTALL_UPDATE);
+                }
+                Some(install)
+            })
+            .await
+            .flatten();
+        if install == Some(false) && daily.first_notice(&tag) {
+            show(
+                &format!("vinoWatch {tag} is available"),
+                "Update from the tray menu.",
+            )
+            .await;
+        }
+    });
 }
 
 /// Runs an update job and returns where the update row is afterwards.
@@ -102,9 +145,12 @@ async fn run_driver_job(
 /// The menu closes on click, so without this a check that ends "OK" looks
 /// like it did nothing. Best effort: no notification server, no popup.
 async fn notify(driver: &Driver) {
-    let Some(summary) = driver.label() else {
-        return;
-    };
+    if let Some(summary) = driver.label() {
+        show(&summary, "").await;
+    }
+}
+
+async fn show(summary: &str, body: &str) {
     let Ok(bus) = zbus::Connection::session().await else {
         return;
     };
@@ -120,7 +166,7 @@ async fn notify(driver: &Driver) {
                 0u32,
                 "vinowatch",
                 summary,
-                "",
+                body,
                 Vec::<&str>::new(),
                 hints,
                 -1i32,

@@ -36,7 +36,7 @@ No root needed. It installs to `~/.local/bin` and starts with your session. For 
 
 | To | Do |
 |---|---|
-| Upgrade | **Check for updates** in the tray menu, or `vinowatch-upgrade` (add `vN.N.N` for that release) |
+| Upgrade | **Check for updates** in the tray menu, or `vinowatch-upgrade` (add `vN.N.N` for that release). The menu can also remind you once a day or install updates by itself, both off by default |
 | Build from source | `./install.sh` in a clone |
 | Add or drop the tray later | `vinowatch-upgrade --gui` or `vinowatch-upgrade --no-gui` |
 | Uninstall | `vinowatch-upgrade --uninstall` (`./install.sh --uninstall` after building from source) |
