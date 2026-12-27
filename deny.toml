@@ -5,13 +5,6 @@ targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl"]
 
 [advisories]
 yanked = "deny"
-ignore = [
-    # ksni 0.3 builds on zbus 5, whose split crates were merged into zbus 6.
-    # Same code, new home; revisit when ksni moves to zbus 6.
-    { id = "RUSTSEC-2026-0370", reason = "zvariant merged into zbus 6; pulled in by ksni" },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names merged into zbus 6; pulled in by ksni" },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive merged into zbus 6; pulled in by ksni" },
-]
 
 [licenses]
 allow = ["MIT", "Apache-2.0", "Unicode-3.0"]

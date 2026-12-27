@@ -154,7 +154,7 @@ async fn show(summary: &str, body: &str) {
     let Ok(bus) = zbus::Connection::session().await else {
         return;
     };
-    let hints: HashMap<&str, zbus::zvariant::Value> = HashMap::new();
+    let hints: HashMap<&str, zbus::Variant> = HashMap::new();
     let _ = bus
         .call_method(
             Some("org.freedesktop.Notifications"),

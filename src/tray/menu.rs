@@ -66,11 +66,14 @@ fn quit_item() -> MenuItem<WatchTray> {
     StandardItem {
         label: "Quit".into(),
         icon_name: MenuIcon::Quit.name().into(),
-        activate: Box::new(|_: &mut WatchTray| std::process::exit(0)),
+        activate: Box::new(|_: &mut WatchTray, _| std::process::exit(0)),
         ..Default::default()
     }
     .into()
 }
+
+/// A menu row's click handler; the string is the XDG activation token.
+type Click = Box<dyn Fn(&mut WatchTray, Option<String>) + Send>;
 
 impl WatchTray {
     /// Every row, top to bottom. `installed` is the only part not read off
@@ -123,20 +126,20 @@ impl WatchTray {
     /// The update row under the version. Without `vinowatch-upgrade` (a build
     /// installed by hand) a newer release opens its page instead.
     pub(super) fn update_item(&self, can_install: bool) -> MenuItem<Self> {
-        let activate: Box<dyn Fn(&mut Self) + Send> = match &self.update {
+        let activate: Click = match &self.update {
             Update::Available(tag) if !can_install => {
                 let url = format!(
                     "https://github.com/{}/releases/tag/{tag}",
                     App::Watch.repo()
                 );
-                Box::new(move |_: &mut Self| {
+                Box::new(move |_: &mut Self, _| {
                     if let Err(e) = family::open(&url) {
                         eprintln!("vinowatch: couldn't open {url}: {e}");
                     }
                 })
             }
-            Update::Available(_) => Box::new(|tray: &mut Self| tray.start(INSTALL_UPDATE)),
-            _ => Box::new(|tray: &mut Self| tray.start(CHECK_UPDATE)),
+            Update::Available(_) => Box::new(|tray: &mut Self, _| tray.start(INSTALL_UPDATE)),
+            _ => Box::new(|tray: &mut Self, _| tray.start(CHECK_UPDATE)),
         };
         StandardItem {
             label: menu_text(&self.update.label()),
@@ -161,7 +164,7 @@ impl WatchTray {
                 StandardItem {
                     label: menu_text(&format!("What's new in {tag}")),
                     icon_name: MenuIcon::About.name().into(),
-                    activate: Box::new(move |_: &mut Self| {
+                    activate: Box::new(move |_: &mut Self, _| {
                         if let Err(e) = family::open(&url) {
                             eprintln!("vinowatch: couldn't open {url}: {e}");
                         }
@@ -178,7 +181,7 @@ impl WatchTray {
             CheckmarkItem {
                 label: label.into(),
                 checked,
-                activate: Box::new(move |tray: &mut Self| tray.choose_updates(flipped)),
+                activate: Box::new(move |tray: &mut Self, _| tray.choose_updates(flipped)),
                 ..Default::default()
             }
             .into()
@@ -283,7 +286,7 @@ impl WatchTray {
                 label: "Check NPU driver".into(),
                 icon_name: MenuIcon::Search.name().into(),
                 enabled: !busy,
-                activate: Box::new(|tray: &mut Self| tray.start(CHECK_DRIVER)),
+                activate: Box::new(|tray: &mut Self, _| tray.start(CHECK_DRIVER)),
                 ..Default::default()
             }
             .into(),
@@ -303,7 +306,7 @@ impl WatchTray {
                 label: "Reset NPU driver".into(),
                 icon_name: MenuIcon::Refresh.name().into(),
                 enabled: !busy && holders.is_empty(),
-                activate: Box::new(|tray: &mut Self| tray.start(RESET_DRIVER)),
+                activate: Box::new(|tray: &mut Self, _| tray.start(RESET_DRIVER)),
                 ..Default::default()
             }
             .into(),
@@ -346,7 +349,7 @@ mod tests {
             for item in items {
                 match item {
                     MenuItem::Standard(item) => out.push(item.label.clone()),
-                    MenuItem::SubMenu(item) => {
+                    MenuItem::Submenu(item) => {
                         out.push(item.label.clone());
                         labels(&item.submenu, out);
                     }
