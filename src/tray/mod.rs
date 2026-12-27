@@ -253,19 +253,15 @@ impl ksni::Tray for WatchTray {
     }
 
     // Keep running: sway starts waybar after the unit, and exiting trips its restart limit.
-    fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
-        let why = match reason {
-            ksni::OfflineReason::Error(e) => e.to_string(),
-            _ => "tray host disconnected".into(),
-        };
+    fn tray_unavailable(&self, reason: ksni::Error) -> bool {
         eprintln!(
-            "vinowatch: no tray host available ({why}); waiting for one to start \
+            "vinowatch: no tray host available ({reason}); waiting for one to start \
              (GNOME requires the AppIndicator extension)"
         );
         true
     }
 
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         eprintln!("vinowatch: tray host connected; icon restored");
     }
 

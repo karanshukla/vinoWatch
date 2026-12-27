@@ -132,7 +132,7 @@ pub(super) fn walk(items: &[MenuItem<WatchTray>], out: &mut Vec<String>) {
         match item {
             MenuItem::Standard(i) => check(&i.label, i.visible, out),
             MenuItem::Checkmark(i) => check(&i.label, i.visible, out),
-            MenuItem::SubMenu(m) => {
+            MenuItem::Submenu(m) => {
                 check(&m.label, m.visible, out);
                 walk(&m.submenu, out);
             }

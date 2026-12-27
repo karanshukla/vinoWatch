@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tray menu can remind you about updates once a day, and install them too. Both are off by default, and a build from source is never touched.
 - A new version in the menu links to what changed in it.
 
+### Fixed
+
+- Another program on your computer can no longer cut the tray off from D-Bus with a malformed message ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)).
+
 ## [0.9.0] - 2026-12-25
 
 ### Added
