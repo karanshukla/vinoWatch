@@ -19,6 +19,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use crate::driver;
 use crate::icon::{self, State};
 use crate::sample::{Sampler, Snapshot};
+use crate::update::Choices;
 
 use actions::{Driver, DriverJob, Job, Update, UpdateJob};
 use host::{HostTracker, markup_escape, watcher_host};
@@ -37,6 +38,12 @@ const TRAY_GONE: &str = "the tray icon disconnected";
 const CHECK_DRIVER: Job = Job::Driver(DriverJob::Check);
 const RESET_DRIVER: Job = Job::Driver(DriverJob::Reset);
 const CHECK_UPDATE: Job = Job::Update(UpdateJob::Check);
+/// The first look for a reminder, once login has settled, and how often the
+/// day is checked for being over: a timer of a day would miss it on a laptop
+/// that sleeps.
+const REMIND_FIRST: Duration = Duration::from_secs(60);
+const REMIND_EVERY: Duration = Duration::from_secs(60 * 60);
+
 const INSTALL_UPDATE: Job = Job::Update(UpdateJob::Install);
 
 struct WatchTray {
@@ -50,6 +57,7 @@ struct WatchTray {
     seen_pythons: Vec<PathBuf>,
     jobs: Option<UnboundedSender<Job>>,
     update: Update,
+    updates: Choices,
     /// The last poll with the NPU busy, or startup.
     npu_used: Instant,
     /// `HIDE_AFTER` has passed since `npu_used`.
@@ -68,6 +76,7 @@ impl WatchTray {
             seen_pythons: Vec::new(),
             jobs,
             update: Update::default(),
+            updates: Choices::default(),
             npu_used: Instant::now(),
             npu_quiet: false,
             themed_icons: true,
@@ -119,6 +128,20 @@ impl WatchTray {
                     self.update = Update::Installing(tag.clone());
                 }
             }
+        }
+    }
+
+    /// Whether to look for a newer release now, unasked.
+    fn wants_reminder(&self) -> bool {
+        self.updates.reminders
+            && matches!(self.update, Update::Unchecked | Update::UpToDate)
+            && !self.driver.busy()
+    }
+
+    fn choose_updates(&mut self, updates: Choices) {
+        match updates.save() {
+            Ok(()) => self.updates = updates,
+            Err(e) => eprintln!("vinowatch: couldn't save the update settings: {e}"),
         }
     }
 
@@ -293,7 +316,9 @@ pub fn run(
     runtime.block_on(async {
         let mut sampler = Sampler::started(warn_below);
         let (jobs, mut queue) = unbounded_channel();
-        let handle = WatchTray::new(probe_python, Some(jobs))
+        let mut tray = WatchTray::new(probe_python, Some(jobs));
+        tray.updates = Choices::load();
+        let handle = tray
             .assume_sni_available(true)
             .spawn()
             .await
@@ -307,8 +332,12 @@ pub fn run(
         let mut host = HostTracker::default();
         let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut reminders =
+            tokio::time::interval_at(tokio::time::Instant::now() + REMIND_FIRST, REMIND_EVERY);
+        reminders.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
+                _ = reminders.tick() => jobs::remind(&handle),
                 _ = ticks.tick() => {
                     if let Some(dbus) = &dbus {
                         let watcher = watcher_host(dbus).await;
@@ -611,5 +640,25 @@ mod tests {
         assert_eq!(tray.status(), ksni::Status::Active);
         tray.update = Update::UpToDate;
         assert_eq!(tray.status(), ksni::Status::Passive);
+    }
+
+    #[test]
+    fn a_reminder_waits_for_the_switch_and_for_what_is_running() {
+        let mut tray = WatchTray::new(None, None);
+        assert!(!tray.wants_reminder(), "off by default");
+        tray.updates.reminders = true;
+        assert!(tray.wants_reminder());
+        tray.driver = Driver::Resetting;
+        assert!(!tray.wants_reminder());
+        tray.driver = Driver::Unchecked;
+        for update in [
+            Update::Checking,
+            Update::Available("v9".into()),
+            Update::Installing("v9".into()),
+            Update::Failed("offline".into()),
+        ] {
+            tray.update = update;
+            assert!(!tray.wants_reminder(), "{:?}", tray.update);
+        }
     }
 }

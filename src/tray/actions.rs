@@ -27,7 +27,8 @@ pub(super) enum UpdateJob {
     Install,
 }
 
-/// Where "Check for updates" is. Nothing goes online until it is clicked.
+/// Where "Check for updates" is. Nothing goes online until it is clicked, or
+/// "Remind me about updates" is ticked.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) enum Update {
     #[default]

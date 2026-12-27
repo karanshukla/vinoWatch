@@ -1,4 +1,5 @@
-//! "Check for updates" and "Update to vN" from the tray menu. The unit allows
+//! "Check for updates" and "Update to vN" from the tray menu, and the daily
+//! reminder, which is off until it is ticked there. The unit allows
 //! Unix sockets only, so both run outside it through `systemd-run --user`: one
 //! `curl` for the check, and `vinowatch-upgrade` in a unit of its own, which
 //! survives the restart of `vinowatch.service` it ends with.
@@ -7,7 +8,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
 use vino_ui::App;
-use vino_ui::update::{is_newer, latest_tag};
+use vino_ui::update::{Daily, Release, is_newer};
 
 /// The transient unit the update runs in, for `journalctl --user -u`.
 pub const UNIT: &str = "vinowatch-update";
@@ -26,8 +27,62 @@ pub fn upgrade_command() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
+/// What the menu's two update switches say, in
+/// `$XDG_CONFIG_HOME/vinowatch/updates.json`. Both off until ticked.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Choices {
+    pub reminders: bool,
+    pub install: bool,
+}
+
+impl Choices {
+    fn path() -> Option<PathBuf> {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())
+            .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
+            .map(|dir| dir.join("vinowatch/updates.json"))
+    }
+
+    pub fn load() -> Self {
+        let text = Self::path().and_then(|path| std::fs::read_to_string(path).ok());
+        Self::parse(&text.unwrap_or_default())
+    }
+
+    fn parse(text: &str) -> Self {
+        let saved: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+        let on = |key: &str| saved.get(key).and_then(|v| v.as_bool()) == Some(true);
+        Choices {
+            reminders: on("reminders"),
+            install: on("install"),
+        }
+    }
+
+    fn text(self) -> String {
+        serde_json::json!({ "reminders": self.reminders, "install": self.install }).to_string()
+    }
+
+    pub fn save(self) -> std::io::Result<()> {
+        let path = Self::path().ok_or_else(|| std::io::Error::other("no home directory"))?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(path, self.text())
+    }
+}
+
+/// The reminder's look, online at most once a day: a newer release, if there
+/// is one. A failure says nothing. Blocking, like `check`.
+pub fn look(daily: &Daily, current: &str) -> Option<String> {
+    daily.look_with(current, fetch)
+}
+
 /// Asks GitHub for the newest release. Blocking: run it off the tray's thread.
 pub fn check(current: &str) -> Result<Found, String> {
+    Ok(found(current, fetch()?.tag))
+}
+
+fn fetch() -> Result<Release, String> {
     let url = format!(
         "https://api.github.com/repos/{}/releases/latest",
         App::Watch.repo()
@@ -39,7 +94,7 @@ pub fn check(current: &str) -> Result<Found, String> {
     if !output.status.success() {
         return Err("couldn't reach GitHub".into());
     }
-    found_in(current, &String::from_utf8_lossy(&output.stdout))
+    parse(&String::from_utf8_lossy(&output.stdout))
 }
 
 /// Through the user manager, outside the unit's sandbox; `None` with no systemd.
@@ -74,16 +129,20 @@ fn fetch_command(url: &str) -> [&str; 15] {
     ]
 }
 
-/// What GitHub's `releases/latest` answer means for a tray at `current`.
-fn found_in(current: &str, release_json: &str) -> Result<Found, String> {
-    let latest = latest_tag(release_json).ok_or("no release found on GitHub")?;
-    Ok(if current == "dev" {
+/// GitHub's `releases/latest` answer.
+fn parse(release_json: &str) -> Result<Release, String> {
+    Release::parse(release_json).ok_or_else(|| "no release found on GitHub".into())
+}
+
+/// What the newest release means for a tray at `current`.
+fn found(current: &str, latest: String) -> Found {
+    if current == "dev" {
         Found::Development(latest)
     } else if is_newer(current, &latest) {
         Found::Newer(latest)
     } else {
         Found::UpToDate
-    })
+    }
 }
 
 /// Installs `tag` with `upgrade` in a unit of its own. On success the installer
@@ -119,6 +178,22 @@ fn run(command: &mut Command) -> Option<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn found_in(current: &str, answer: &str) -> Result<Found, String> {
+        Ok(found(current, parse(answer)?.tag))
+    }
+
+    #[test]
+    fn the_switches_are_off_until_saved_on() {
+        for text in ["", "{}", "[]", "nonsense", r#"{"reminders":"yes"}"#] {
+            assert_eq!(Choices::parse(text), Choices::default(), "{text}");
+        }
+        let on = Choices {
+            reminders: true,
+            install: true,
+        };
+        assert_eq!(Choices::parse(&on.text()), on);
+    }
 
     #[test]
     fn a_dev_build_is_never_offered_an_update() {
