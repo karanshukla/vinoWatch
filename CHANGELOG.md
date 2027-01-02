@@ -5,6 +5,12 @@ All notable changes to vinoWatch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1] - 2027-01-02
+
+### Fixed
+
+- Another program on your computer can no longer hang the tray's D-Bus service ([RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752)).
+
 ## [0.10.0] - 2026-12-30
 
 ### Added
